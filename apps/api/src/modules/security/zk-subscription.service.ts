@@ -13,9 +13,9 @@
  * @see https://github.com/stellar-alerts-labs/stellar-alerts/issues/925
  */
 
-import { createLogger } from '../../../../lib/logger';
+import crypto from 'node:crypto';
+import { createLogger } from '../../lib/logger';
 import { hashMerkleLeaf, hashMerkleNode, buildMerkleTree, generateMerkleProof, verifyMerkleProof } from '@stellar-alerts/shared';
-import { v4 as uuidv4 } from 'uuid';
 
 const logger = createLogger({ module: 'ZKSubscription' });
 
@@ -78,8 +78,6 @@ export interface GenerateProofOptions {
  * 4. Subscriber can verify the proof locally without exposing the address to the server
  */
 export class ZKSubscriptionService {
-  private readonly logger = logger.child({ module: 'ZKSubscriptionService' });
-
   /**
    * Create an address set commitment from a list of wallet addresses.
    *
@@ -114,7 +112,7 @@ export class ZKSubscriptionService {
     // Extract the root
     const root = tree.root;
 
-    this.logger.info(
+    logger.info(
       { leafCount: addresses.length, root },
       'Address set commitment created'
     );
@@ -179,7 +177,7 @@ export class ZKSubscriptionService {
       index = Math.floor(index / 2);
     }
 
-    this.logger.debug(
+    logger.debug(
       { address, leafHash, pathLength: path.length },
       'Membership proof generated'
     );
@@ -204,7 +202,7 @@ export class ZKSubscriptionService {
    */
   static verifyProof(proof: MembershipProof, expectedRoot: string): boolean {
     if (!proof || !proof.leafHash || !Array.isArray(proof.path)) {
-      this.logger.error('Invalid proof structure');
+      logger.error('Invalid proof structure');
       return false;
     }
 
@@ -212,7 +210,7 @@ export class ZKSubscriptionService {
       const isValid = verifyMerkleProof({ leafHash: proof.leafHash, path: proof.path }, proof.root);
       return isValid;
     } catch (err) {
-      this.logger.error({ err }, 'Proof verification failed');
+      logger.error({ err }, 'Proof verification failed');
       return false;
     }
   }
@@ -241,7 +239,7 @@ export class ZKSubscriptionService {
     createdAt: Date;
     subscriptionId: string;
   } {
-    const subscriptionId = `sub_${uuidv4()}`;
+    const subscriptionId = `sub_${crypto.randomUUID()}`;
 
     const subscription = {
       userId,
@@ -251,7 +249,7 @@ export class ZKSubscriptionService {
       subscriptionId,
     };
 
-    this.logger.info(
+    logger.info(
       { subscriptionId, userId, commitmentRoot },
       'Anonymous subscription created'
     );

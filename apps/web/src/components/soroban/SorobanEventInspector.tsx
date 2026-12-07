@@ -226,17 +226,20 @@ export const SorobanEventInspector: React.FC<SorobanEventInspectorProps> = ({
   const [activeTab, setActiveTab] = useState<'tree' | 'raw'>('tree');
 
   // Format topics and data recursively
+  const eventTopics = event?.topics;
+  const eventData = event?.data;
+
   const unpackedTopics = useMemo(() => {
-    if (!event?.topics) return [];
-    return (Array.isArray(event.topics) ? event.topics : [event.topics]).map((t: any) =>
+    if (!eventTopics) return [];
+    return (Array.isArray(eventTopics) ? eventTopics : [eventTopics]).map((t: any) =>
       unpackScVal(t)
     );
-  }, [event?.topics]);
+  }, [eventTopics]);
 
   const unpackedData = useMemo(() => {
-    if (event?.data === undefined) return null;
-    return unpackScVal(event.data);
-  }, [event?.data]);
+    if (eventData === undefined) return null;
+    return unpackScVal(eventData);
+  }, [eventData]);
 
   // Overall event AST
   const unpackedRoot = useMemo(() => {

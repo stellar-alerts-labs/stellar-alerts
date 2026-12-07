@@ -39,9 +39,9 @@ export function WalletTagSelector({
   }, [wallet.id, wallet.tags, wallet.colorHex]);
 
   const suggestions = Array.from(
-    new Set([...availableTags.map(normalizeTag), ...tags]).filter((tag) => tag.length > 0),
+    new Set([...availableTags.map(normalizeTag), ...tags]),
   )
-    .filter((tag) => !tags.includes(tag))
+    .filter((tag) => tag.length > 0 && !tags.includes(tag))
     .slice(0, 6);
 
   function addTag(value: string) {

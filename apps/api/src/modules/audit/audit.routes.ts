@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { MerkleProof } from '@stellar-alerts/shared';
 import { authenticateHook } from '../../middleware/auth.middleware';
+import { requirePlatformRole } from '../../middleware/workspace-auth.middleware';
 import { AuditController, AuditHttpError } from './audit.controller';
 
 const auditController = new AuditController();
@@ -84,6 +85,7 @@ export async function auditRoutes(app: FastifyInstance) {
 
   app.post<{ Body: { date: string; root: string; treeSize: number } }>(
     '/audit/commit',
+    { preHandler: [requirePlatformRole(['secops', 'platform_admin'])] },
     async (request, reply) => {
       try {
         const result = await auditController.commitMerkleRoot(request.body);

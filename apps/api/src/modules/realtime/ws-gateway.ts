@@ -72,7 +72,7 @@ export function startWSGateway(options: WSGatewayOptions): Server {
       methods: ['GET', 'POST'],
     },
     connectionStateRecovery: {
-      maxPayload: 1000,
+      maxDisconnectionDuration: 2 * 60 * 1000,
       skipMiddlewares: false,
     },
     pingTimeout: 60000,
@@ -155,7 +155,7 @@ export function startWSGateway(options: WSGatewayOptions): Server {
    */
   redis.subscribe(channelPattern);
 
-  redis.on('message', (channel, message) => {
+  const handleRedisMessage = (channel: string, message: string) => {
     try {
       const alert = JSON.parse(message) as any;
       // Broadcast to all connected clients, excluding the sender
@@ -165,7 +165,9 @@ export function startWSGateway(options: WSGatewayOptions): Server {
     } catch (err) {
       logger.error({ err, channel }, 'Failed to parse Redis alert message');
     }
-  });
+  };
+
+  redis.on('message', handleRedisMessage);
 
   /**
    * Gracefully shut down the WebSocket gateway.
@@ -175,7 +177,7 @@ export function startWSGateway(options: WSGatewayOptions): Server {
    */
   async function shutdown(): Promise<void> {
     try {
-      redis.off('message', () => {}); // remove listener
+      redis.off('message', handleRedisMessage);
       await redis.unsubscribe(channelPattern);
       await redis.quit();
       logger.info('WebSocket gateway Redis connection closed');
@@ -191,8 +193,6 @@ export function startWSGateway(options: WSGatewayOptions): Server {
 
   return io;
 }
-
-export { WSGatewayOptions, WSGatewayEvents };
 
 /**
  * Connection manager for handling per-edge-node connection state.
@@ -262,8 +262,8 @@ export class ConnectionManager {
    * Broadcast an alert to all connected clients across all regions.
    */
   broadcastToAll(alert: any): void {
-    for (const [region, clients] of this.clients) {
-      broadcastToRegion(region, alert);
+    for (const region of this.clients.keys()) {
+      this.broadcastToRegion(region, alert);
     }
   }
 

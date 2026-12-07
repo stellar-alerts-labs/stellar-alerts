@@ -63,7 +63,7 @@ export function formatLargeIntegerWithDecimals(
     const remainder = abs % divisor;
 
     // Pad remainder with leading zeros
-    let fractionalStr = remainder.toString().padStart(decimals, '0');
+    const fractionalStr = remainder.toString().padStart(decimals, '0');
     // Format integer part with thousands separators
     const formattedInteger = integerPart.toLocaleString('en-US');
 

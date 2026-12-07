@@ -10,7 +10,7 @@ import {
   encodeScValToBase64,
   generateMockContractId,
 } from '../soroban-event.factory';
-import { scValToJs } from '../../../../../packages/shared/src/soroban/scval-parser';
+import { scValToJs } from '@stellar-alerts/shared';
 
 describe('Soroban Event Factory', () => {
   describe('encodeScValToBase64', () => {
@@ -298,7 +298,7 @@ describe('Soroban Event Factory', () => {
         user: Keypair.random().publicKey(),
         amounts: [100n, 200n, 300n],
         metadata: {
-          version: 1,
+          version: 1n,
           active: true,
         },
       };

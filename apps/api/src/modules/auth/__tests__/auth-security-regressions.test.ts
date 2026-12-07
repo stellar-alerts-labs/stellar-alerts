@@ -28,11 +28,22 @@ const sessionManagerMock = vi.hoisted(() => ({
   revokeFamily: vi.fn(),
 }));
 
-const redisMock = vi.hoisted(() => ({
-  get: vi.fn(),
-  set: vi.fn(),
-  del: vi.fn(),
-}));
+const { redisMock, seenChallenges } = vi.hoisted(() => {
+  const seenChallenges = new Set<string>();
+  const redisMock = {
+    get: vi.fn(),
+    set: vi.fn(async (key: string, _val: string, ...args: unknown[]) => {
+      if (args.includes('NX')) {
+        if (seenChallenges.has(key)) return null;
+        seenChallenges.add(key);
+        return 'OK';
+      }
+      return 'OK';
+    }),
+    del: vi.fn(),
+  };
+  return { redisMock, seenChallenges };
+});
 
 vi.mock('../../../lib/prisma', () => ({
   prisma: prismaMock,
@@ -60,6 +71,7 @@ describe('Auth & SEP-10 security regressions', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    seenChallenges.clear();
     authService = new AuthService();
   });
 

@@ -91,7 +91,7 @@ describe('wallet tag filter chips integration', () => {
 
     fireEvent.click(screen.getByTestId('filter-chip-lp'));
 
-    expect(window.location.search).toBe('?tags=treasury,lp');
+    expect(window.location.search).toBe('?tags=treasury%2Clp');
     expect(screen.getByText('payment-treasury')).toBeInTheDocument();
     expect(screen.getByText('payment-lp')).toBeInTheDocument();
 

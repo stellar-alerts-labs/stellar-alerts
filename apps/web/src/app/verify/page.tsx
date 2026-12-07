@@ -4,25 +4,36 @@ import { useEffect, useRef, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import Link from 'next/link';
+import {
+  WORKSPACE_TYPES,
+  parseWorkspaceTypeParam,
+  useWorkspaceMode,
+} from '@/lib/workspace-mode';
 
 function VerifyContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { setPendingWorkspaceType } = useWorkspaceMode();
   const token = searchParams.get('token');
+  const typeParam = parseWorkspaceTypeParam(
+    searchParams.get('workspaceType') ?? searchParams.get('pillar'),
+  );
 
   const [status, setStatus] = useState<'verifying' | 'success' | 'error'>(token ? 'verifying' : 'error');
   const [errorMessage, setErrorMessage] = useState(token ? '' : 'Missing authentication token in URL.');
 
-  // Magic tokens are single-use. Guard against StrictMode / re-render double
-  // invocations burning the token before the first attempt resolves.
   const attempted = useRef(false);
+  const effectiveType = typeParam ?? 'personal';
+  const typeMeta = WORKSPACE_TYPES[effectiveType];
 
   useEffect(() => {
     if (!token || attempted.current) return;
     attempted.current = true;
 
-    // Drop the token from the address bar and history so it is not leaked
-    // through screenshots, referrers or browser history.
+    if (typeParam) {
+      setPendingWorkspaceType(typeParam);
+    }
+
     window.history.replaceState(null, '', window.location.pathname);
 
     let redirectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -37,7 +48,7 @@ function VerifyContent() {
         if (res?.ok) {
           setStatus('success');
           redirectTimer = setTimeout(() => {
-            router.replace('/dashboard');
+            router.replace(typeMeta.postAuthRoute);
           }, 1200);
         } else {
           setStatus('error');
@@ -55,11 +66,10 @@ function VerifyContent() {
     return () => {
       if (redirectTimer) clearTimeout(redirectTimer);
     };
-  }, [token, router]);
+  }, [token, typeParam, setPendingWorkspaceType, router, typeMeta.postAuthRoute]);
 
   return (
     <div className="w-full max-w-md bg-[#0a0a14]/90 backdrop-blur-2xl border border-white/10 rounded-3xl p-10 shadow-[0_0_80px_rgba(0,0,0,0.8)] text-center relative overflow-hidden">
-      {/* Background ambient glow */}
       <div className="absolute top-0 right-0 w-40 h-40 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
       {status === 'verifying' && (
@@ -76,7 +86,9 @@ function VerifyContent() {
 
           <div>
             <h2 className="text-2xl font-bold text-white tracking-tight">Verifying Magic Link</h2>
-            <p className="text-gray-400 text-sm mt-2">Authenticating your session securely with StellarAlerts...</p>
+            <p className="text-gray-400 text-sm mt-2">
+              Authenticating your <span className="text-cyan-300 font-semibold">{typeMeta.label}</span> session...
+            </p>
           </div>
         </div>
       )}
@@ -91,7 +103,9 @@ function VerifyContent() {
 
           <div>
             <h2 className="text-2xl font-bold text-white tracking-tight">Authenticated!</h2>
-            <p className="text-gray-300 text-sm mt-2">Welcome back! Redirecting to your dashboard...</p>
+            <p className="text-gray-300 text-sm mt-2">
+              Opening your <strong className="text-cyan-300">{typeMeta.label}</strong> workspace...
+            </p>
           </div>
 
           <div className="pt-2 flex justify-center">
@@ -115,7 +129,7 @@ function VerifyContent() {
 
           <div className="space-y-3">
             <Link
-              href="/auth/signin?error=expired"
+              href={`/auth/signin?error=expired${typeParam ? `&workspaceType=${typeParam}` : ''}`}
               className="inline-block w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm shadow-lg transition-all"
             >
               Request a New Magic Link
@@ -133,7 +147,6 @@ function VerifyContent() {
 export default function VerifyPage() {
   return (
     <div className="min-h-screen bg-[#030307] flex items-center justify-center p-6 relative overflow-hidden">
-      {/* Background ambient glow */}
       <div className="fixed inset-0 z-0 pointer-events-none">
         <div className="absolute top-[30%] left-[30%] w-[40vw] h-[40vw] rounded-full bg-cyan-600/15 blur-[160px] mix-blend-screen"></div>
         <div className="absolute bottom-[20%] right-[20%] w-[35vw] h-[35vw] rounded-full bg-blue-600/15 blur-[160px] mix-blend-screen"></div>

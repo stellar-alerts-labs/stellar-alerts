@@ -272,3 +272,33 @@ export type TimeSeriesRollup = Prisma.TimeSeriesRollupModel
  * 
  */
 export type SorobanRentObservation = Prisma.SorobanRentObservationModel
+/**
+ * Model Workspace
+ * 
+ */
+export type Workspace = Prisma.WorkspaceModel
+/**
+ * Model WorkspaceMember
+ * 
+ */
+export type WorkspaceMember = Prisma.WorkspaceMemberModel
+/**
+ * Model MemberExperience
+ * 
+ */
+export type MemberExperience = Prisma.MemberExperienceModel
+/**
+ * Model WorkspaceInvitation
+ * 
+ */
+export type WorkspaceInvitation = Prisma.WorkspaceInvitationModel
+/**
+ * Model WorkspaceAuditLog
+ * 
+ */
+export type WorkspaceAuditLog = Prisma.WorkspaceAuditLogModel
+/**
+ * Model PlatformAuditLog
+ * 
+ */
+export type PlatformAuditLog = Prisma.PlatformAuditLogModel

@@ -9,8 +9,8 @@
  * @see https://github.com/stellar-alerts-labs/stellar-alerts/issues/924
  */
 
-import { createLogger } from '../../lib/logger';
-import { PrismaClient } from '@prisma/client';
+import { createLogger } from './logger';
+import type { PrismaClient } from '../../generated/prisma/client';
 import { Redis } from 'ioredis';
 
 const logger = createLogger({ module: 'BatchFlusher' });
@@ -198,7 +198,8 @@ export class BatchFlusher {
       const grouped = this.groupByModel(this.buffer);
 
       // Flush each model group
-      for (const [model, items] of Object.entries(grouped) as [keyof PrismaClient, any[]][]) {
+      for (const [model, items] of Object.entries(grouped) as [keyof PrismaClient, BatchItem[]][]) {
+        if (!items) continue;
         const chunked = this.chunkArray(items, this.batchSize);
 
         for (const chunk of chunked) {
@@ -291,14 +292,16 @@ export class BatchFlusher {
   /**
    * Group batch items by Prisma model name.
    */
-  private groupByModel(items: BatchItem[]): Record<keyof PrismaClient, BatchItem[]> {
-    const grouped: Record<keyof PrismaClient, BatchItem[]> = {};
+  private groupByModel(items: BatchItem[]): Partial<Record<keyof PrismaClient, BatchItem[]>> {
+    const grouped: Partial<Record<keyof PrismaClient, BatchItem[]>> = {};
 
     for (const item of items) {
-      if (!grouped[item.model]) {
-        grouped[item.model] = [];
+      let bucket = grouped[item.model];
+      if (!bucket) {
+        bucket = [];
+        grouped[item.model] = bucket;
       }
-      grouped[item.model].push(item);
+      bucket.push(item);
     }
 
     return grouped;

@@ -101,7 +101,13 @@ export const ModelName = {
   ContractWasmAudit: 'ContractWasmAudit',
   ContractAbiRegistry: 'ContractAbiRegistry',
   TimeSeriesRollup: 'TimeSeriesRollup',
-  SorobanRentObservation: 'SorobanRentObservation'
+  SorobanRentObservation: 'SorobanRentObservation',
+  Workspace: 'Workspace',
+  WorkspaceMember: 'WorkspaceMember',
+  MemberExperience: 'MemberExperience',
+  WorkspaceInvitation: 'WorkspaceInvitation',
+  WorkspaceAuditLog: 'WorkspaceAuditLog',
+  PlatformAuditLog: 'PlatformAuditLog'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -123,6 +129,10 @@ export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof
 export const UserScalarFieldEnum = {
   id: 'id',
   email: 'email',
+  displayName: 'displayName',
+  platformRole: 'platformRole',
+  defaultWorkspaceId: 'defaultWorkspaceId',
+  onboardingCompletedAt: 'onboardingCompletedAt',
   mfaSecret: 'mfaSecret',
   mfaEnabled: 'mfaEnabled',
   createdAt: 'createdAt'
@@ -152,6 +162,7 @@ export type WebAuthnCredentialScalarFieldEnum = (typeof WebAuthnCredentialScalar
 export const ApiKeyScalarFieldEnum = {
   id: 'id',
   userId: 'userId',
+  workspaceId: 'workspaceId',
   name: 'name',
   keyHash: 'keyHash',
   keyPrefix: 'keyPrefix',
@@ -169,6 +180,7 @@ export type ApiKeyScalarFieldEnum = (typeof ApiKeyScalarFieldEnum)[keyof typeof 
 export const WalletScalarFieldEnum = {
   id: 'id',
   userId: 'userId',
+  workspaceId: 'workspaceId',
   publicKey: 'publicKey',
   label: 'label',
   tags: 'tags',
@@ -417,6 +429,10 @@ export const WebhookScalarFieldEnum = {
   previousKeyVersion: 'previousKeyVersion',
   previousSecretExpiresAt: 'previousSecretExpiresAt',
   payloadTemplate: 'payloadTemplate',
+  mtlscClientCertCiphertext: 'mtlscClientCertCiphertext',
+  mtlscClientKeyCiphertext: 'mtlscClientKeyCiphertext',
+  mtlscCaBundleCiphertext: 'mtlscCaBundleCiphertext',
+  mtlscKeyVersion: 'mtlscKeyVersion',
   isActive: 'isActive',
   createdAt: 'createdAt'
 } as const
@@ -925,6 +941,85 @@ export const SorobanRentObservationScalarFieldEnum = {
 } as const
 
 export type SorobanRentObservationScalarFieldEnum = (typeof SorobanRentObservationScalarFieldEnum)[keyof typeof SorobanRentObservationScalarFieldEnum]
+
+
+export const WorkspaceScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  type: 'type',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type WorkspaceScalarFieldEnum = (typeof WorkspaceScalarFieldEnum)[keyof typeof WorkspaceScalarFieldEnum]
+
+
+export const WorkspaceMemberScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  workspaceId: 'workspaceId',
+  membershipRole: 'membershipRole',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type WorkspaceMemberScalarFieldEnum = (typeof WorkspaceMemberScalarFieldEnum)[keyof typeof WorkspaceMemberScalarFieldEnum]
+
+
+export const MemberExperienceScalarFieldEnum = {
+  id: 'id',
+  memberId: 'memberId',
+  experience: 'experience',
+  grantedByUserId: 'grantedByUserId',
+  createdAt: 'createdAt'
+} as const
+
+export type MemberExperienceScalarFieldEnum = (typeof MemberExperienceScalarFieldEnum)[keyof typeof MemberExperienceScalarFieldEnum]
+
+
+export const WorkspaceInvitationScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  invitedEmail: 'invitedEmail',
+  membershipRole: 'membershipRole',
+  experiences: 'experiences',
+  tokenHash: 'tokenHash',
+  status: 'status',
+  invitedByUserId: 'invitedByUserId',
+  expiresAt: 'expiresAt',
+  createdAt: 'createdAt'
+} as const
+
+export type WorkspaceInvitationScalarFieldEnum = (typeof WorkspaceInvitationScalarFieldEnum)[keyof typeof WorkspaceInvitationScalarFieldEnum]
+
+
+export const WorkspaceAuditLogScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  actorUserId: 'actorUserId',
+  action: 'action',
+  targetType: 'targetType',
+  targetId: 'targetId',
+  metadata: 'metadata',
+  createdAt: 'createdAt'
+} as const
+
+export type WorkspaceAuditLogScalarFieldEnum = (typeof WorkspaceAuditLogScalarFieldEnum)[keyof typeof WorkspaceAuditLogScalarFieldEnum]
+
+
+export const PlatformAuditLogScalarFieldEnum = {
+  id: 'id',
+  actorUserId: 'actorUserId',
+  action: 'action',
+  targetType: 'targetType',
+  targetId: 'targetId',
+  metadata: 'metadata',
+  createdAt: 'createdAt'
+} as const
+
+export type PlatformAuditLogScalarFieldEnum = (typeof PlatformAuditLogScalarFieldEnum)[keyof typeof PlatformAuditLogScalarFieldEnum]
 
 
 export const SortOrder = {

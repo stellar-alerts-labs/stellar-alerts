@@ -34,6 +34,7 @@ const { mockRedis, store, ttls } = vi.hoisted(() => {
 
 vi.mock('../../../lib/redis', () => ({
   redis: mockRedis,
+  getRedisClient: vi.fn(() => mockRedis),
   registerRedisCleanupTask: vi.fn(),
 }));
 

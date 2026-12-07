@@ -1,6 +1,10 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { Job } from 'bullmq';
 
+vi.hoisted(() => {
+  process.env.TELEGRAM_BOT_TOKEN ||= 'test-telegram-bot-token';
+});
+
 const { MockQueueAdd, MockQueueGetFailed, MockQueueGetJobs, MockQueueEventsOn, MockWorker } = vi.hoisted(() => ({
   MockQueueAdd: vi.fn().mockResolvedValue(true),
   MockQueueGetFailed: vi.fn().mockResolvedValue([]),
@@ -36,7 +40,17 @@ vi.mock('ioredis', () => {
 
 vi.mock('./redis', async () => {
   const { default: Redis } = await import('ioredis');
-  return { redis: new Redis() };
+  return {
+    redis: new Redis(),
+    registerRedisCleanupTask: vi.fn(),
+    isRedisDegraded: vi.fn(() => false),
+    fallbackMemoryCache: {
+      get: vi.fn(() => null),
+      set: vi.fn(),
+      del: vi.fn(() => 0),
+      exists: vi.fn(() => false),
+    },
+  };
 });
 
 // We mock bullmq before importing queue

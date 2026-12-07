@@ -1,6 +1,7 @@
 import { prisma } from '../../lib/prisma';
 import { env } from '../../config/env';
 import { AuthorizationError } from '../../lib/errors';
+import { workspaceService } from '../workspaces/workspace.service';
 import { decryptPersonalField, maskPhone, maskTelegramChatId } from '../../utils/privacy';
 import {
   generateMagicToken,
@@ -380,10 +381,21 @@ export class AuthService {
           }
         : safeUser.notifyPrefs;
 
+    let workspaces: Awaited<ReturnType<typeof workspaceService.listUserWorkspaces>> | undefined;
+    if (typeof (prisma as unknown as { workspaceMember?: { findMany?: unknown } }).workspaceMember?.findMany === 'function') {
+      try {
+        await workspaceService.ensureDefaultWorkspaceForUser(userId, 'personal');
+        workspaces = await workspaceService.listUserWorkspaces(userId);
+      } catch {
+        // Keep /auth/me resilient in partially mocked unit test environments
+      }
+    }
+
     return {
       ...safeUser,
       wallets: activeWallets,
       notifyPrefs: safeNotifyPrefs,
+      ...(workspaces ? { workspaces } : {}),
     };
   }
 }

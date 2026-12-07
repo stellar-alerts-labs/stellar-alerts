@@ -22,6 +22,10 @@ import { appendPaymentChecksum } from '../services/checksumChain.service';
 import { createLogger } from '../lib/logger';
 import { outboxService } from '../modules/outbox/outbox.service';
 import { velocityAnomalyDetector } from '../modules/security/velocity-detector';
+import {
+  addressPoisoningDetector,
+  type AddressPoisoningCheckResult,
+} from '../modules/security/address-poisoning.service';
 import { amlRiskScorer } from '../modules/security/aml-risk.service';
 import { WorkerLifecycleManager } from '../lib/worker-lifecycle';
 import { startTelemetry, shutdownTelemetry } from '../lib/telemetry';
@@ -643,7 +647,6 @@ export async function processPaymentRecord(
         }
 
         span.setAttribute('payment.enqueued', dispatched);
-        }
       }
 
       if (gap.hasGap) {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useSession } from 'next-auth/react';
+import { signOut, useSession } from 'next-auth/react';
 import type { PaymentDTO, WalletDTO } from '@stellar-alerts/shared';
 import { useBatchReader } from '@/lib/hooks/useBatchReader';
 
@@ -46,7 +46,7 @@ export function useDashboardData(): DashboardData {
   const [totalPaymentsCount, setTotalPaymentsCount] = useState<number>(0);
 
   const fetchDashboardData = useCallback(async () => {
-    if (!session) return;
+    if (!session?.accessToken) return;
     setIsLoadingPayments(true);
     try {
       const data = await batchReader.fetchUserPortfolioBatched(selectedWalletId || undefined);
@@ -56,15 +56,21 @@ export function useDashboardData(): DashboardData {
       setTotalPaymentsCount(Number(data.summary.totalPayments || 0));
       setHasLoadedPortfolio(true);
     } catch (err) {
-      console.error('Failed to fetch dashboard data:', err);
+      if (err instanceof Error && err.message.includes('Unauthorized')) {
+        if (typeof signOut === 'function') {
+          void signOut({ callbackUrl: '/auth/signin' });
+        }
+        return;
+      }
+      console.warn('Failed to fetch dashboard data:', err);
     } finally {
       setIsLoadingPayments(false);
     }
-  }, [session, selectedWalletId, batchReader]);
+  }, [session?.accessToken, selectedWalletId, batchReader]);
 
   useEffect(() => {
-    if (session) void fetchDashboardData();
-  }, [session, selectedWalletId, fetchDashboardData]);
+    if (session?.accessToken) void fetchDashboardData();
+  }, [session?.accessToken, selectedWalletId, fetchDashboardData]);
 
   const refreshAfterMutation = useCallback(() => {
     batchReader.invalidateAll();

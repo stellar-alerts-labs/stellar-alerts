@@ -125,30 +125,33 @@ export const AlertTriageWorkspace: React.FC<AlertTriageWorkspaceProps> = ({
   });
 
   // Live presence state
-  const [activeUsers, setActiveUsers] = useState<TriageUser[]>([
-    {
-      id: currentUser.id,
-      name: currentUser.name,
-      email: currentUser.email,
-      color: 'bg-cyan-500',
-      isCurrentUser: true,
-      lastActive: Date.now(),
-    },
-    {
-      id: 'user-alice',
-      name: 'Alice Vance',
-      email: 'alice@stellar.org',
-      color: 'bg-purple-500',
-      lastActive: Date.now() - 5000,
-    },
-    {
-      id: 'user-bob',
-      name: 'Bob Chen',
-      email: 'bob@stellar.org',
-      color: 'bg-emerald-500',
-      lastActive: Date.now() - 12000,
-    },
-  ]);
+  const [activeUsers, setActiveUsers] = useState<TriageUser[]>(() => {
+    const now = Date.now();
+    return [
+      {
+        id: currentUser.id,
+        name: currentUser.name,
+        email: currentUser.email,
+        color: 'bg-cyan-500',
+        isCurrentUser: true,
+        lastActive: now,
+      },
+      {
+        id: 'user-alice',
+        name: 'Alice Vance',
+        email: 'alice@stellar.org',
+        color: 'bg-purple-500',
+        lastActive: now - 5000,
+      },
+      {
+        id: 'user-bob',
+        name: 'Bob Chen',
+        email: 'bob@stellar.org',
+        color: 'bg-emerald-500',
+        lastActive: now - 12000,
+      },
+    ];
+  });
 
   // Comment input state
   const [newCommentText, setNewCommentText] = useState('');
@@ -158,8 +161,23 @@ export const AlertTriageWorkspace: React.FC<AlertTriageWorkspaceProps> = ({
   // Channel reference for instantaneous inter-tab/browser broadcast
   const channelRef = useRef<BroadcastChannel | null>(null);
 
+  // Broadcast helper using BroadcastChannel & WebSocket
+  const broadcastMessage = useCallback((payload: any) => {
+    try {
+      if (channelRef.current) {
+        channelRef.current.postMessage(payload);
+      }
+      const socket = getSocket();
+      if (socket && socket.isConnected) {
+        socket.send(payload);
+      }
+    } catch (err) {
+      console.warn('[AlertTriageWorkspace] Broadcast failed:', err);
+    }
+  }, []);
+
   // Synchronize status updates
-  const handleStatusChange = (newStatus: IncidentStatus) => {
+  const handleStatusChange = useCallback((newStatus: IncidentStatus) => {
     const updated = { ...incident, status: newStatus };
     setIncident(updated);
 
@@ -171,10 +189,10 @@ export const AlertTriageWorkspace: React.FC<AlertTriageWorkspaceProps> = ({
       updatedBy: currentUser,
       timestamp: Date.now(),
     });
-  };
+  }, [broadcastMessage, currentUser, incident]);
 
   // Claim or release incident
-  const handleClaimToggle = () => {
+  const handleClaimToggle = useCallback(() => {
     const isClaimedByMe = incident.claimedBy?.id === currentUser.id;
 
     const updatedClaim = isClaimedByMe
@@ -202,10 +220,10 @@ export const AlertTriageWorkspace: React.FC<AlertTriageWorkspaceProps> = ({
       updatedBy: currentUser,
       timestamp: Date.now(),
     });
-  };
+  }, [broadcastMessage, currentUser, incident]);
 
   // Post top-level comment
-  const handleAddComment = (e: React.FormEvent) => {
+  const handleAddComment = useCallback((e: React.FormEvent) => {
     e.preventDefault();
     if (!newCommentText.trim()) return;
 
@@ -232,10 +250,10 @@ export const AlertTriageWorkspace: React.FC<AlertTriageWorkspaceProps> = ({
       comment: newComment,
       timestamp: Date.now(),
     });
-  };
+  }, [broadcastMessage, currentUser, incident.id, newCommentText]);
 
   // Post threaded reply
-  const handleAddReply = (parentId: string) => {
+  const handleAddReply = useCallback((parentId: string) => {
     if (!replyText.trim()) return;
 
     const reply: TriageComment = {
@@ -270,22 +288,7 @@ export const AlertTriageWorkspace: React.FC<AlertTriageWorkspaceProps> = ({
       reply,
       timestamp: Date.now(),
     });
-  };
-
-  // Broadcast helper using BroadcastChannel & WebSocket
-  const broadcastMessage = useCallback((payload: any) => {
-    try {
-      if (channelRef.current) {
-        channelRef.current.postMessage(payload);
-      }
-      const socket = getSocket();
-      if (socket && socket.isConnected) {
-        socket.send(payload);
-      }
-    } catch (err) {
-      console.warn('[AlertTriageWorkspace] Broadcast failed:', err);
-    }
-  }, []);
+  }, [broadcastMessage, currentUser, incident.id, replyText]);
 
   // Setup presence & broadcast listeners
   useEffect(() => {
@@ -521,7 +524,7 @@ export const AlertTriageWorkspace: React.FC<AlertTriageWorkspaceProps> = ({
                 <div>
                   <span className="text-gray-400 block mb-1">Transaction Memo:</span>
                   <div className="p-2.5 rounded-xl bg-[#07080e] border border-white/5 text-amber-200">
-                    "{incident.memo}"
+                    &quot;{incident.memo}&quot;
                   </div>
                 </div>
               )}

@@ -25,6 +25,10 @@ export interface DIDSignInButtonProps {
   label?: string;
   /** Pre-selected account to enforce against (wrong-wallet guard). */
   expectedPublicKey?: string;
+  /** Optional post-authentication destination (defaults to /dashboard). */
+  redirectTo?: string;
+  /** Optional hook invoked right before starting wallet sign-in (e.g. persist pillar). */
+  onBeforeSignIn?: () => void;
   /** Called after a successful session hand-off. */
   onAuthenticated?: () => void;
 }
@@ -33,6 +37,8 @@ export interface DIDSignInButtonProps {
 export function DIDSignInButton({
   label = 'Continue with Freighter',
   expectedPublicKey,
+  redirectTo = '/dashboard',
+  onBeforeSignIn,
   onAuthenticated,
 }: DIDSignInButtonProps) {
   const router = useRouter();
@@ -93,6 +99,7 @@ export function DIDSignInButton({
   const runFlow = useCallback(async () => {
     setError(null);
     resetChallenge();
+    onBeforeSignIn?.();
 
     try {
       setPhase('connecting');
@@ -114,7 +121,7 @@ export function DIDSignInButton({
       setDid(null);
       resetChallenge();
     }
-  }, [expectedPublicKey, resetChallenge]);
+  }, [expectedPublicKey, onBeforeSignIn, resetChallenge]);
 
   const signAndVerify = useCallback(async () => {
     if (!did || !challenge) return;
@@ -136,7 +143,7 @@ export function DIDSignInButton({
       setPublicKey(null);
       setDid(null);
       onAuthenticated?.();
-      router.replace('/dashboard');
+      router.replace(redirectTo);
       router.refresh();
     } catch (err) {
       if (!mountedRef.current) return;
@@ -145,7 +152,7 @@ export function DIDSignInButton({
       setPhase('error');
       resetChallenge();
     }
-  }, [did, challenge, assertAccountUnchanged, onAuthenticated, resetChallenge, router]);
+  }, [did, challenge, assertAccountUnchanged, onAuthenticated, redirectTo, resetChallenge, router]);
 
   const cancel = useCallback(() => {
     setPhase('idle');

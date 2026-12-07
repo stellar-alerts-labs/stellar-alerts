@@ -2,6 +2,12 @@ import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/redis', () => ({
+  redis: {
+    get: vi.fn(),
+    set: vi.fn(),
+    del: vi.fn(),
+    exists: vi.fn(),
+  },
   getRedisClient: vi.fn(),
   registerRedisCleanupTask: vi.fn(),
 }));

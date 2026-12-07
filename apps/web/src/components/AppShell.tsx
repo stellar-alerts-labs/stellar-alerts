@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
@@ -12,29 +12,118 @@ import { OnboardingWizard } from '@/components/onboarding';
 import { WalletAdapter } from '@/lib/adapters/wallet.adapter';
 import { NotificationsAdapter } from '@/lib/adapters/notifications.adapter';
 import { useBatchReader } from '@/lib/hooks/useBatchReader';
+import {
+  EXPERIENCES,
+  getNavItemsForExperience,
+  useWorkspaceMode,
+  type NavItemConfig,
+} from '@/lib/workspace-mode';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
-const NAV_ITEMS = [
-  { href: '/dashboard', label: 'Dashboard', match: '/dashboard' },
-  { href: '/dashboard/rules/new', label: 'Rule Builder', match: '/dashboard/rules' },
-  { href: '/dashboard/triage/INC-84920', label: 'Incident Triage', match: '/dashboard/triage' },
-  { href: '/inspectors', label: 'Inspectors', match: '/inspectors' },
-  { href: '/soroban', label: 'Soroban Inspector', match: '/soroban' },
-  { href: '/onboarding', label: 'Onboarding', match: '/onboarding' },
-  { href: '/settings', label: 'Settings', match: '/settings' },
-  { href: '/docs', label: 'Docs', match: '/docs' },
-];
+function NavIcon({ id, className = 'w-4 h-4 shrink-0' }: { id: string; className?: string }) {
+  switch (id) {
+    case 'dashboard':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+      );
+    case 'onboarding':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+      );
+    case 'analytics':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+      );
+    case 'soroban':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+        </svg>
+      );
+    case 'rules':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+      );
+    case 'incidents':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+      );
+    case 'inspectors':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+      );
+    case 'api-hub':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+        </svg>
+      );
+    case 'docs':
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+      );
+    case 'settings':
+    default:
+      return (
+        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      );
+  }
+}
+
+function isNavItemActive(item: NavItemConfig, pathname: string | null): boolean {
+  if (!pathname) return false;
+  if (item.href === '/dashboard') {
+    return pathname === '/dashboard';
+  }
+  return pathname === item.match || pathname.startsWith(`${item.match}/`);
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { data: session } = useSession();
   const pathname = usePathname();
   const router = useRouter();
+  const {
+    workspaces,
+    activeWorkspace,
+    activeExperience,
+    experienceMeta,
+    grantedExperiences,
+    displayName,
+    platformRole,
+    onboardingCompletedAt,
+    isSidebarCollapsed,
+    selectWorkspace,
+    selectExperience,
+    toggleSidebarCollapsed,
+  } = useWorkspaceMode();
 
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isNotificationModalOpen, setIsNotificationModalOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
+  const [isExperienceMenuOpen, setIsExperienceMenuOpen] = useState(false);
+
+  const workspaceMenuRef = useRef<HTMLDivElement>(null);
+  const experienceMenuRef = useRef<HTMLDivElement>(null);
 
   const { isOpen: isShortcutsOpen, setIsOpen: setIsShortcutsOpen } = useKeyboardShortcuts({
     onNavigate: (path) => router.push(path),
@@ -42,16 +131,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    if (!isMobileNavOpen) return;
+    if (!isWorkspaceMenuOpen && !isExperienceMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (workspaceMenuRef.current && !workspaceMenuRef.current.contains(event.target as Node)) {
+        setIsWorkspaceMenuOpen(false);
+      }
+      if (experienceMenuRef.current && !experienceMenuRef.current.contains(event.target as Node)) {
+        setIsExperienceMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsWorkspaceMenuOpen(false);
+        setIsExperienceMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isWorkspaceMenuOpen, isExperienceMenuOpen]);
 
+  useEffect(() => {
+    if (!isMobileNavOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setIsMobileNavOpen(false);
     };
     const previousOverflow = document.body.style.overflow;
-
     document.addEventListener('keydown', handleKeyDown);
     document.body.style.overflow = 'hidden';
-
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
@@ -62,11 +172,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setIsMobileNavOpen(false);
   }, [pathname]);
 
-  const getHeaders = useSessionHeaders();
+  const getHeaders = useSessionHeaders(activeWorkspace.id);
   const batchReader = useBatchReader();
 
-  // Adapters for the onboarding wizard: each step throws on failure so the
-  // wizard can show an inline, retryable error instead of silently advancing.
   const walletAdapter = useMemo(
     () => new WalletAdapter({ baseUrl: API_BASE_URL, getAuthHeaders: getHeaders }),
     [getHeaders],
@@ -97,65 +205,249 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     batchReader.invalidateAll();
   };
 
+  const navItems = useMemo(
+    () =>
+      getNavItemsForExperience(activeExperience, platformRole, Boolean(onboardingCompletedAt)),
+    [activeExperience, platformRole, onboardingCompletedAt],
+  );
+
+  const mainNavItems = useMemo(
+    () => navItems.filter((item) => item.id !== 'settings'),
+    [navItems],
+  );
+  const settingsItem = useMemo(
+    () => navItems.find((item) => item.id === 'settings')!,
+    [navItems],
+  );
+
+  const hasMultipleWorkspaces = workspaces.length > 1;
+  const hasMultipleExperiences = grantedExperiences.length > 1;
+  const rawEmail = session?.user?.email ?? '';
+  const shortHandle =
+    displayName ||
+    (session?.user?.name && session.user.name !== rawEmail ? session.user.name : '') ||
+    (rawEmail ? rawEmail.split('@')[0] : 'Account');
+  const avatarInitial = shortHandle.charAt(0).toUpperCase();
+  const cleanWorkspaceLabel =
+    activeWorkspace.type === 'personal' && activeWorkspace.name.includes("'s Personal Workspace")
+      ? 'Personal Workspace'
+      : activeWorkspace.name;
+
   return (
-    <div className="min-h-screen bg-[#050508] text-gray-100 font-sans selection:bg-cyan-500/30 overflow-x-hidden relative">
+    <div className="min-h-screen bg-[#050508] text-gray-100 font-sans selection:bg-cyan-500/30 overflow-x-hidden relative flex flex-col">
+      {/* Ambient background glow */}
       <div className="fixed inset-0 z-0 pointer-events-none">
-        <div className="absolute top-[-20%] left-[-10%] w-[50vw] h-[50vw] rounded-full bg-cyan-900/15 blur-[160px] mix-blend-screen"></div>
-        <div className="absolute bottom-[-20%] right-[-10%] w-[60vw] h-[60vw] rounded-full bg-blue-900/15 blur-[160px] mix-blend-screen"></div>
+        <div className="absolute top-[-20%] left-[-10%] w-[50vw] h-[50vw] rounded-full bg-cyan-900/15 blur-[160px] mix-blend-screen" />
+        <div className="absolute bottom-[-20%] right-[-10%] w-[60vw] h-[60vw] rounded-full bg-blue-900/15 blur-[160px] mix-blend-screen" />
       </div>
 
-      {/* Navigation Bar */}
-      <header className="sticky top-0 z-50 bg-[#07070c]/70 backdrop-blur-xl border-b border-white/10 shadow-[0_4px_30px_rgba(0,0,0,0.3)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-3 group cursor-pointer min-w-0">
-            <Link href="/dashboard" className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold shadow-[0_0_25px_rgba(6,182,212,0.4)] group-hover:scale-105 transition-transform duration-300">
-                <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-              </div>
-              <span className="hidden sm:inline text-2xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-gray-100 to-gray-400">
-                Stellar<span className="text-cyan-400">Alerts</span>
-              </span>
-            </Link>
-
-            <nav className="hidden lg:flex items-center gap-1 ml-6">
-              {NAV_ITEMS.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`px-3.5 py-2 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-                    pathname?.startsWith(item.match)
-                      ? 'bg-white/10 text-white'
-                      : 'text-gray-400 hover:text-white hover:bg-white/5'
-                  }`}
-                  data-testid={`nav-${item.match.slice(1)}`}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-
+      {/* Lean Top Bar */}
+      <header className="sticky top-0 z-50 h-16 bg-[#07070c]/85 backdrop-blur-xl border-b border-white/10 shadow-[0_4px_30px_rgba(0,0,0,0.3)]">
+        <div className="h-full px-4 sm:px-5 flex items-center justify-between gap-3">
+          {/* Left: Mobile trigger / Desktop collapse + Brand + Workspace Switcher + Experience Switcher (only if 2+ granted) */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
               aria-expanded={isMobileNavOpen}
               aria-controls="mobile-navigation-drawer"
               onClick={() => setIsMobileNavOpen(true)}
-              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 transition-colors cursor-pointer"
+              className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 transition-colors cursor-pointer shrink-0"
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
+
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-pressed={isSidebarCollapsed}
+              data-testid="sidebar-collapse-toggle"
+              className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 transition-colors cursor-pointer shrink-0"
+              title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                {isSidebarCollapsed ? (
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+                ) : (
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+                )}
+              </svg>
+            </button>
+
+            <Link href="/dashboard" className="flex items-center gap-2.5 group shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold shadow-[0_0_20px_rgba(6,182,212,0.35)] group-hover:scale-105 transition-transform duration-300 shrink-0">
+                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              </div>
+              <span className="hidden sm:inline text-lg font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-gray-100 to-gray-400 whitespace-nowrap">
+                Stellar<span className="text-cyan-400">Alerts</span>
+              </span>
+            </Link>
+
+            <span className="hidden md:inline-block h-5 w-px bg-white/10 mx-1" aria-hidden="true" />
+
+            {/* Workspace Switcher */}
+            <div className="relative" ref={workspaceMenuRef}>
+              {hasMultipleWorkspaces ? (
+                <button
+                  type="button"
+                  onClick={() => setIsWorkspaceMenuOpen((open) => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={isWorkspaceMenuOpen}
+                  data-testid="workspace-switcher"
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-gray-200 transition-colors cursor-pointer max-w-[200px]"
+                >
+                  <span className="truncate">{activeWorkspace.name}</span>
+                  <svg
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform ${isWorkspaceMenuOpen ? 'rotate-180' : ''}`}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+              ) : (
+                <span
+                  data-testid="active-workspace-badge"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold whitespace-nowrap ${experienceMeta.badgeClass}`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0" aria-hidden="true" />
+                  <span className="truncate max-w-[160px]">{cleanWorkspaceLabel}</span>
+                </span>
+              )}
+
+              {isWorkspaceMenuOpen && hasMultipleWorkspaces && (
+                <div
+                  role="menu"
+                  aria-label="Workspaces"
+                  data-testid="workspace-switcher-menu"
+                  className="absolute left-0 mt-2 w-64 rounded-2xl border border-white/10 bg-[#0b0b14]/95 backdrop-blur-xl shadow-2xl p-2 z-50"
+                >
+                  <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                    Active Workspace
+                  </div>
+                  {workspaces.map((ws) => {
+                    const isSelected = ws.id === activeWorkspace.id;
+                    return (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isSelected}
+                        data-testid={`workspace-option-${ws.id}`}
+                        onClick={() => {
+                          selectWorkspace(ws.id);
+                          setIsWorkspaceMenuOpen(false);
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-xl transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                          isSelected
+                            ? 'bg-white/10 text-white'
+                            : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold truncate">{ws.name}</div>
+                          <div className="text-[10px] text-gray-400 capitalize">
+                            {ws.type} · {ws.membershipRole}
+                          </div>
+                        </div>
+                        {isSelected && (
+                          <svg className="w-4 h-4 text-cyan-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                          </svg>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Experience Switcher — ONLY rendered when the active workspace grants 2+ experiences */}
+            {hasMultipleExperiences && (
+              <div className="relative" ref={experienceMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsExperienceMenuOpen((open) => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={isExperienceMenuOpen}
+                  data-testid="experience-switcher"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${experienceMeta.badgeClass}`}
+                >
+                  <span>{experienceMeta.shortLabel}</span>
+                  <svg
+                    className={`w-3.5 h-3.5 transition-transform ${isExperienceMenuOpen ? 'rotate-180' : ''}`}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {isExperienceMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Granted experiences"
+                    data-testid="experience-switcher-menu"
+                    className="absolute left-0 mt-2 w-60 rounded-2xl border border-white/10 bg-[#0b0b14]/95 backdrop-blur-xl shadow-2xl p-2 z-50"
+                  >
+                    <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                      Granted Experiences
+                    </div>
+                    {grantedExperiences.map((expId) => {
+                      const opt = EXPERIENCES[expId];
+                      const isSelected = expId === activeExperience;
+                      return (
+                        <button
+                          key={expId}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isSelected}
+                          data-testid={`experience-option-${expId}`}
+                          onClick={() => {
+                            selectExperience(expId);
+                            setIsExperienceMenuOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-xl transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                            isSelected
+                              ? 'bg-white/10 text-white'
+                              : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold">{opt.label}</div>
+                            <div className="text-[10px] text-gray-400 truncate">{opt.tagline}</div>
+                          </div>
+                          {isSelected && (
+                            <svg className="w-4 h-4 text-cyan-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+          {/* Right: Global utility actions */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={() => setIsCommandPaletteOpen(true)}
               aria-label="Search commands"
-              title="Search commands (?K)"
-              className="px-2 sm:px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-300 flex items-center gap-2 transition-colors cursor-pointer hover:border-cyan-500/40"
+              title="Search commands (⌘K)"
+              className="px-2.5 sm:px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-300 flex items-center gap-2 transition-colors cursor-pointer hover:border-cyan-500/40 whitespace-nowrap"
             >
               <svg className="w-3.5 h-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
@@ -165,12 +457,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ⌘K
               </kbd>
             </button>
+
             <button
+              type="button"
               onClick={() => setIsShortcutsOpen(true)}
               aria-label="Keyboard shortcuts"
               title="Keyboard shortcuts (?)"
               data-testid="shortcuts-modal-trigger"
-              className="px-2 sm:px-3 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-300 flex items-center gap-1.5 transition-colors cursor-pointer hover:border-cyan-500/40"
+              className="px-2.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-300 flex items-center gap-1.5 transition-colors cursor-pointer hover:border-cyan-500/40 whitespace-nowrap"
             >
               <svg className="w-3.5 h-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -179,32 +473,114 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ?
               </kbd>
             </button>
+
             <button
+              type="button"
               onClick={() => setIsNotificationModalOpen(true)}
-              className="hidden sm:flex px-4 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-300 items-center gap-2 transition-colors cursor-pointer hover:border-cyan-500/40"
+              className="hidden md:flex px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-300 items-center gap-1.5 transition-colors cursor-pointer hover:border-cyan-500/40 whitespace-nowrap"
             >
-              <span className="text-sm leading-none">🔔</span> Alert Settings
+              <span className="text-sm leading-none" aria-hidden="true">🔔</span> Alerts
             </button>
-            <button
-              onClick={() => setIsOnboardingOpen(true)}
-              className="hidden sm:flex px-4 py-2 rounded-full bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-xs font-semibold text-purple-200 items-center gap-2 transition-colors cursor-pointer"
-            >
-              <span>🚀</span> Get Started
-            </button>
-            <div className="hidden sm:flex flex-col items-end">
-              <p className="font-semibold text-sm text-gray-200">{session?.user?.name || 'Explorer'}</p>
-              <p className="text-xs text-cyan-400/80 font-mono">{session?.user?.email}</p>
+
+            {!onboardingCompletedAt && (
+              <button
+                type="button"
+                onClick={() => setIsOnboardingOpen(true)}
+                data-testid="get-started-trigger"
+                className="hidden md:flex px-3 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-xs font-semibold text-cyan-200 items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Quick Setup
+              </button>
+            )}
+
+            <div className="hidden xl:flex items-center gap-2 pl-1">
+              <div
+                aria-hidden="true"
+                className="w-7 h-7 rounded-full bg-gradient-to-br from-cyan-500/30 to-blue-600/30 border border-cyan-500/40 flex items-center justify-center text-xs font-bold text-cyan-200 shrink-0"
+              >
+                {avatarInitial}
+              </div>
+              <span className="font-medium text-xs text-gray-200 truncate max-w-[130px]" title={rawEmail || shortHandle}>
+                {shortHandle}
+              </span>
             </div>
+
             <button
+              type="button"
               onClick={() => void signOut({ callbackUrl: '/' })}
-              className="hidden sm:inline-flex group relative px-5 py-2.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-red-500/50 transition-all duration-300 overflow-hidden cursor-pointer"
+              className="hidden sm:inline-flex px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 hover:border-red-500/50 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span className="relative z-10 text-sm font-medium text-gray-300 group-hover:text-red-400 transition-colors">Sign Out</span>
+              <span className="text-xs font-medium text-gray-300 hover:text-red-400 transition-colors">Sign Out</span>
             </button>
           </div>
         </div>
       </header>
 
+      {/* Body: Permission-Aware Left Sidebar + Main Content */}
+      <div className="relative z-10 flex flex-1 min-h-0">
+        <aside
+          aria-label="Primary sidebar"
+          data-testid="desktop-sidebar"
+          className={`hidden lg:flex flex-col shrink-0 border-r border-white/10 bg-[#07070c]/75 backdrop-blur-md transition-[width] duration-200 sticky top-16 h-[calc(100vh-4rem)] ${
+            isSidebarCollapsed ? 'w-[72px]' : 'w-60'
+          }`}
+        >
+          <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+            {!isSidebarCollapsed && (
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-widest text-gray-500">
+                {experienceMeta.label}
+              </div>
+            )}
+            {mainNavItems.map((item) => {
+              const active = isNavItemActive(item, pathname);
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  title={isSidebarCollapsed ? item.label : undefined}
+                  data-testid={`nav-${item.id}`}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                    isSidebarCollapsed ? 'justify-center px-2' : ''
+                  } ${
+                    active
+                      ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-500/30'
+                      : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
+                  }`}
+                >
+                  <NavIcon id={item.id} />
+                  {!isSidebarCollapsed && <span className="truncate">{item.label}</span>}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Bottom pinned Settings link */}
+          <div className="p-3 border-t border-white/10">
+            <Link
+              href={settingsItem.href}
+              title={isSidebarCollapsed ? settingsItem.label : undefined}
+              data-testid="nav-settings"
+              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                isSidebarCollapsed ? 'justify-center px-2' : ''
+              } ${
+                isNavItemActive(settingsItem, pathname)
+                  ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-500/30'
+                  : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
+              }`}
+            >
+              <NavIcon id="settings" />
+              {!isSidebarCollapsed && <span className="truncate">{settingsItem.label}</span>}
+            </Link>
+          </div>
+        </aside>
+
+        {/* Main Content Area */}
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          <div className="max-w-7xl mx-auto min-w-0 space-y-8">{children}</div>
+        </main>
+      </div>
+
+      {/* Mobile Navigation Drawer */}
       {isMobileNavOpen && (
         <div className="lg:hidden fixed inset-0 z-[60]" id="mobile-navigation-drawer">
           <button
@@ -217,35 +593,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             aria-label="Mobile navigation"
             className="relative h-full w-[min(20rem,calc(100vw-2rem))] max-w-full overflow-y-auto bg-[#0a0a12] border-r border-white/10 shadow-2xl p-5"
           >
-            <div className="flex items-center justify-between mb-6">
-              <span className="text-sm font-semibold uppercase tracking-wider text-gray-400">Navigation</span>
+            <div className="flex items-center justify-between mb-5">
+              <div className="min-w-0">
+                <div className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  {activeWorkspace.name}
+                </div>
+                <div className="text-xs text-cyan-300 font-semibold mt-0.5">{experienceMeta.label}</div>
+              </div>
               <button
                 type="button"
                 aria-label="Close navigation menu"
                 onClick={() => setIsMobileNavOpen(false)}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 cursor-pointer"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 cursor-pointer shrink-0"
               >
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
                 </svg>
               </button>
             </div>
-            <nav className="flex flex-col gap-2" aria-label="Mobile navigation links">
-              {NAV_ITEMS.map((item) => (
+
+            <nav className="flex flex-col gap-1.5" aria-label="Mobile navigation links">
+              {navItems.map((item) => (
                 <Link
-                  key={item.href}
+                  key={item.id}
                   href={item.href}
                   onClick={() => setIsMobileNavOpen(false)}
-                  className={`px-4 py-3 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-                    pathname?.startsWith(item.match)
+                  className={`flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                    isNavItemActive(item, pathname)
                       ? 'bg-white/10 text-white'
                       : 'text-gray-400 hover:text-white hover:bg-white/5'
                   }`}
                 >
-                  {item.label}
+                  <NavIcon id={item.id} />
+                  <span>{item.label}</span>
                 </Link>
               ))}
             </nav>
+
             <div className="mt-8 pt-6 border-t border-white/10 flex flex-col gap-3">
               <button
                 type="button"
@@ -255,17 +639,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }}
                 className="flex items-center gap-2 px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-gray-300 cursor-pointer"
               >
-                <span aria-hidden="true">🔔</span> Alert Settings
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileNavOpen(false);
-                  setIsOnboardingOpen(true);
-                }}
-                className="flex items-center gap-2 px-4 py-3 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-sm font-semibold text-purple-200 cursor-pointer"
-              >
-                <span aria-hidden="true">🚀</span> Get Started
+                <span aria-hidden="true">🔔</span> Alert Preferences
               </button>
               <button
                 type="button"
@@ -279,17 +653,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <main className="relative z-10 max-w-7xl mx-auto min-w-0 px-4 sm:px-6 py-6 sm:py-10 space-y-8">
-        {children}
-      </main>
-
       <NotificationModal
         isOpen={isNotificationModalOpen}
         onClose={() => setIsNotificationModalOpen(false)}
         accessToken={session?.accessToken}
       />
 
-      {/* Three-step onboarding wizard: wallet connection → Telegram linking → notification preferences */}
       {isOnboardingOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
           <OnboardingWizard
@@ -311,18 +680,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {
             id: 'navigation',
             label: 'Navigation',
-            items: NAV_ITEMS.map((item) => ({
-              id: `nav-${item.match.slice(1)}`,
+            items: navItems.map((item) => ({
+              id: `nav-${item.id}`,
               label: item.label,
-              keywords: [item.label.toLowerCase(), item.match],
-              icon: (
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 7v10l5 3 8-6 5 2V6l-5-2-8 6-5-2z" />
-                </svg>
-              ),
+              keywords: [item.label.toLowerCase(), item.match, ...(item.keywords ?? [])],
+              icon: <NavIcon id={item.id} />,
               onSelect: () => router.push(item.href),
             })),
           },
+          ...(hasMultipleExperiences
+            ? [
+                {
+                  id: 'experiences',
+                  label: 'Granted Experiences',
+                  items: grantedExperiences.map((expId) => ({
+                    id: `exp-${expId}`,
+                    label: `Switch to ${EXPERIENCES[expId].label}`,
+                    keywords: ['experience', 'view', expId],
+                    onSelect: () => selectExperience(expId),
+                  })),
+                },
+              ]
+            : []),
           {
             id: 'account',
             label: 'Account',
@@ -352,13 +731,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Memoized auth header builder sourced from the NextAuth session. */
-function useSessionHeaders() {
+/** Auth + active workspace header builder sourced from NextAuth session & active workspace. */
+function useSessionHeaders(activeWorkspaceId: string) {
   const { data: session } = useSession();
   return () => {
     const headers: Record<string, string> = {};
     const accessToken = session?.accessToken;
     if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+    if (activeWorkspaceId) headers['X-Workspace-Id'] = activeWorkspaceId;
     return headers;
   };
 }

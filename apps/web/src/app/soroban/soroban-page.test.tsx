@@ -2,10 +2,11 @@ import React from 'react';
 import { describe, it, expect } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import SorobanInspectorPage, {
+import SorobanInspectorPage from './page';
+import {
   isValidSorobanContractId,
   truncateLongXdr,
-} from './page';
+} from './soroban-helpers';
 
 describe('Issue #267: Soroban Contract Inspector & Simulation UI', () => {
   describe('Contract ID Format Validation & Helpers', () => {

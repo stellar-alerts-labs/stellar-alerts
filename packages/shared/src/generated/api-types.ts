@@ -33,7 +33,6 @@ export interface components {
             publicSignals?: string[];
         };
         CreateWebhookInput: {
-            /** Format: uri */
             url: string;
             payloadTemplate?: string;
         };

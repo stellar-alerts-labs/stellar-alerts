@@ -470,7 +470,7 @@ export const VisualRuleBuilder: React.FC<VisualRuleBuilderProps> = ({
 
           {group.children.length === 0 && (
             <div className="text-center py-6 border border-dashed border-white/10 rounded-xl text-gray-500 text-xs">
-              No conditions in this block. Click "Add Condition" below.
+              No conditions in this block. Click &quot;Add Condition&quot; below.
             </div>
           )}
         </div>
@@ -730,7 +730,7 @@ export const VisualRuleBuilder: React.FC<VisualRuleBuilderProps> = ({
                         </div>
                         {tx.memo && (
                           <div className="text-[11px] text-gray-400 italic">
-                            Memo: "{tx.memo}"
+                            Memo: &quot;{tx.memo}&quot;
                           </div>
                         )}
                       </div>

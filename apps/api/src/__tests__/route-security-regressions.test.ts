@@ -56,7 +56,9 @@ vi.mock('../modules/admin/dlq.controller', () => ({
   dlqController: {
     inspect: dlqInspectMock,
     replay: vi.fn(async (_req, reply) => reply.send({ replayed: 0 })),
+    retry: vi.fn(async (_req, reply) => reply.send({ retried: 0 })),
     purge: vi.fn(async (_req, reply) => reply.send({ purged: 0 })),
+    purgeQueue: vi.fn(async (_req, reply) => reply.send({ purged: 0 })),
   },
 }));
 

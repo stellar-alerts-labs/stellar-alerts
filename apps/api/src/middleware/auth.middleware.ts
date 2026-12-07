@@ -3,6 +3,7 @@ import { verifyToken, UserPayload } from '../utils/jwt';
 import { isTokenRevoked } from '../lib/tokenBlocklist';
 import { isFamilyRevoked } from '../lib/session-manager';
 import { AuthenticationError } from '../lib/errors';
+import { enterCausalContext } from '../lib/prisma-causal-router';
 import {
   createMacaroonServiceFromEnv,
   type MacaroonTokenService,

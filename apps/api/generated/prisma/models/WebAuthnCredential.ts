@@ -582,10 +582,6 @@ export type WebAuthnCredentialUpdatetransportsInput = {
   push?: string | string[]
 }
 
-export type NullableDateTimeFieldUpdateOperationsInput = {
-  set?: Date | string | null
-}
-
 export type WebAuthnCredentialCreateWithoutUserInput = {
   id?: string
   credentialId: string

@@ -5,6 +5,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { DIDSignInButton } from '@/components/DIDSignInButton';
+import {
+  PUBLIC_WORKSPACE_TYPES,
+  WORKSPACE_TYPES,
+  parseWorkspaceTypeParam,
+  useWorkspaceMode,
+  type WorkspaceType,
+} from '@/lib/workspace-mode';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const RESEND_COOLDOWN_SECONDS = 30;
@@ -13,8 +20,14 @@ function SignInContent() {
   const { data: session } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const expired = searchParams.get('error') === 'expired';
+  const { setPendingWorkspaceType } = useWorkspaceMode();
 
+  const expired = searchParams.get('error') === 'expired';
+  const queryType = parseWorkspaceTypeParam(
+    searchParams.get('workspaceType') ?? searchParams.get('pillar'),
+  );
+
+  const [selectedType, setSelectedType] = useState<WorkspaceType>(queryType ?? 'personal');
   const [email, setEmail] = useState('');
   const [sentEmail, setSentEmail] = useState('');
   const [devMagicUrl, setDevMagicUrl] = useState<string | null>(null);
@@ -25,9 +38,20 @@ function SignInContent() {
   const [isSending, setIsSending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
+  const typeMeta = WORKSPACE_TYPES[selectedType];
+
   useEffect(() => {
-    if (session) router.replace('/dashboard');
-  }, [session, router]);
+    if (queryType) {
+      setSelectedType(queryType);
+      setPendingWorkspaceType(queryType);
+    }
+  }, [queryType, setPendingWorkspaceType]);
+
+  useEffect(() => {
+    if (session) {
+      router.replace(typeMeta.postAuthRoute);
+    }
+  }, [session, typeMeta.postAuthRoute, router]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -35,11 +59,17 @@ function SignInContent() {
     return () => clearTimeout(timer);
   }, [cooldown]);
 
+  function handleSelectType(nextType: WorkspaceType) {
+    setSelectedType(nextType);
+    setPendingWorkspaceType(nextType);
+  }
+
   async function requestLink(e?: React.FormEvent) {
     e?.preventDefault();
     const target = (step === 'sent' ? sentEmail : email).trim();
     if (!target || isSending) return;
 
+    setPendingWorkspaceType(selectedType);
     setIsSending(true);
     setError(null);
 
@@ -55,7 +85,11 @@ function SignInContent() {
         setSentEmail(target);
         setStep('sent');
         setCooldown(RESEND_COOLDOWN_SECONDS);
-        setDevMagicUrl(data.token ? `${window.location.origin}/verify?token=${data.token}` : null);
+        setDevMagicUrl(
+          data.token
+            ? `${window.location.origin}/verify?token=${data.token}&workspaceType=${selectedType}`
+            : null,
+        );
       } else {
         setError(data.error?.message || data.error || 'Failed to send magic link.');
       }
@@ -67,60 +101,156 @@ function SignInContent() {
     }
   }
 
+  const emailForm = (
+    <form onSubmit={requestLink} className="space-y-4">
+      <div>
+        <label htmlFor="signin-email" className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
+          {selectedType === 'business' ? 'Work email address' : 'Email address'}
+        </label>
+        <input
+          id="signin-email"
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder={selectedType === 'business' ? 'finance@company.com' : 'you@example.com'}
+          className="w-full px-5 py-3.5 rounded-xl bg-[#141422] border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500/60 text-sm font-medium transition-all"
+        />
+      </div>
+
+      {error && (
+        <p role="alert" className="text-xs text-red-400 font-medium">
+          {error}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={isSending}
+        className="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+      >
+        {isSending ? (
+          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+        ) : (
+          `Continue to ${typeMeta.shortLabel} Workspace`
+        )}
+      </button>
+    </form>
+  );
+
+  const walletAuth = (
+    <DIDSignInButton
+      label={
+        selectedType === 'project'
+          ? 'Connect Freighter Wallet (Recommended)'
+          : 'Continue with Freighter Wallet'
+      }
+      redirectTo={typeMeta.postAuthRoute}
+      onBeforeSignIn={() => setPendingWorkspaceType(selectedType)}
+    />
+  );
+
   return (
-    <div className="w-full max-w-md bg-[#0a0a14]/90 backdrop-blur-2xl border border-white/10 rounded-3xl p-8 sm:p-10 shadow-[0_0_80px_rgba(0,0,0,0.8)] relative overflow-hidden">
-      <div className="absolute top-0 right-0 w-40 h-40 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
+    <div className="w-full max-w-lg bg-[#0a0a14]/90 backdrop-blur-2xl border border-white/10 rounded-3xl p-7 sm:p-9 shadow-[0_0_80px_rgba(0,0,0,0.8)] relative overflow-hidden">
+      <div className="absolute top-0 right-0 w-44 h-44 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
       {step === 'input' ? (
         <div className="space-y-6 relative">
+          <div className="flex items-center justify-between">
+            <Link href="/" className="text-xs font-semibold text-gray-400 hover:text-white transition-colors">
+              ← Back to Home
+            </Link>
+            <span className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${typeMeta.badgeClass}`}>
+              {typeMeta.label}
+            </span>
+          </div>
+
           <div className="text-center">
-            <h1 className="text-2xl font-bold text-white tracking-tight">Sign in to StellarAlerts</h1>
-            <p className="text-gray-400 text-sm mt-2">No password needed. We&apos;ll email you a one-time magic link.</p>
+            <h1 className="text-2xl font-bold text-white tracking-tight" data-testid="signin-heading">
+              {typeMeta.authTitle}
+            </h1>
+            <p className="text-gray-400 text-sm mt-2">{typeMeta.authSubtitle}</p>
           </div>
 
-          <form onSubmit={requestLink} className="space-y-4">
-            <div>
-              <label htmlFor="signin-email" className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                Email address
-              </label>
-              <input
-                id="signin-email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
-                className="w-full px-5 py-3.5 rounded-xl bg-[#141422] border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500/60 text-sm font-medium transition-all"
-              />
+          {/* Workspace Type Selector */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+              1. Choose your workspace type
             </div>
-
-            {error && (
-              <p role="alert" className="text-xs text-red-400 font-medium">
-                {error}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={isSending}
-              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              {isSending ? (
-                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-              ) : (
-                'Send Magic Link'
-              )}
-            </button>
-          </form>
-
-          <div className="flex items-center gap-3 text-[10px] uppercase tracking-widest text-gray-500">
-            <span className="h-px flex-1 bg-white/10"></span>
-            or use a wallet
-            <span className="h-px flex-1 bg-white/10"></span>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Workspace type">
+              {PUBLIC_WORKSPACE_TYPES.map((typeId) => {
+                const option = WORKSPACE_TYPES[typeId];
+                const isSelected = selectedType === typeId;
+                return (
+                  <button
+                    key={typeId}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    data-testid={`signin-workspace-${typeId}`}
+                    onClick={() => handleSelectType(typeId)}
+                    className={`px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? `${option.borderActiveClass} text-white`
+                        : 'border-white/10 bg-white/[0.02] text-gray-400 hover:text-white hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <div className="text-xs font-bold truncate">{option.shortLabel}</div>
+                    <div className="text-[10px] text-gray-400 truncate mt-0.5">
+                      {typeId === 'personal'
+                        ? 'Freelancers'
+                        : typeId === 'business'
+                          ? 'Merchants'
+                          : 'Devs & Soroban'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <DIDSignInButton />
+          {/* Workspace Scope Preview */}
+          <div
+            data-testid="signin-access-scope"
+            className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-2"
+          >
+            <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+              Your {typeMeta.label} workspace includes
+            </div>
+            <ul className="space-y-1.5">
+              {typeMeta.includedAccess.map((item) => (
+                <li key={item} className="flex items-start gap-2 text-xs text-gray-300">
+                  <svg className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {typeMeta.primaryAuthMethod === 'wallet' ? (
+            <div className="space-y-5">
+              {walletAuth}
+              <div className="flex items-center gap-3 text-[10px] uppercase tracking-widest text-gray-500">
+                <span className="h-px flex-1 bg-white/10"></span>
+                or sign in with email
+                <span className="h-px flex-1 bg-white/10"></span>
+              </div>
+              {emailForm}
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {emailForm}
+              <div className="flex items-center gap-3 text-[10px] uppercase tracking-widest text-gray-500">
+                <span className="h-px flex-1 bg-white/10"></span>
+                or use a Stellar wallet
+                <span className="h-px flex-1 bg-white/10"></span>
+              </div>
+              {walletAuth}
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-6 text-center relative">
@@ -131,10 +261,13 @@ function SignInContent() {
           </div>
 
           <div>
+            <span className={`inline-flex px-2.5 py-0.5 rounded-full border text-[11px] font-semibold mb-3 ${typeMeta.badgeClass}`}>
+              {typeMeta.label}
+            </span>
             <h1 className="text-xl font-bold text-white tracking-tight">Check your email</h1>
             <p className="text-sm text-gray-300 mt-2">
               We sent a magic login link to <strong className="text-cyan-400 font-mono break-all">{sentEmail}</strong>.
-              Open it on this device to sign in automatically.
+              Open it on this device to enter your {typeMeta.label} workspace.
             </p>
           </div>
 
@@ -191,7 +324,7 @@ export default function SignInPage() {
       <div className="relative z-10 w-full flex justify-center">
         <Suspense
           fallback={
-            <div className="w-full max-w-md bg-[#0a0a14] border border-white/10 rounded-3xl p-10 text-center">
+            <div className="w-full max-w-lg bg-[#0a0a14] border border-white/10 rounded-3xl p-10 text-center">
               <div className="w-10 h-10 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
             </div>
           }

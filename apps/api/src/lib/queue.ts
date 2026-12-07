@@ -29,6 +29,7 @@ import { dispatchPushNotification, PushNotificationData } from '../utils/push-pr
 import { classifyWorkerError, getWorkerMaxAttempts, PermanentWorkerError } from './worker-retry-policy';
 import { QueueLaneManager, QueueLane, resolveLaneForAlert } from './queue-lanes';
 import type { FilterRuleGroup } from './rules-engine';
+import { DiskSpilloverQueue, type SpilloverJob } from './queue/disk-spillover';
 import type { AmlRiskAssessment } from '@stellar-alerts/shared';
 
 const queueLog = createLogger({ module: 'Queue' });
