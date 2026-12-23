@@ -1,6 +1,9 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import { Networks } from 'stellar-sdk';
 import { z } from 'zod';
 import { normalizeTransactionHash, type PaymentDTO } from '@stellar-alerts/shared';
+import { env } from '../../config/env';
+import { stellarNetwork } from '../../config/network';
 import { generateTaxExportCsv } from '../../utils/tax-exporter';
 import { generateLedgerStatementPdf } from '../../utils/pdf-generator';
 import { generateTransactionReceiptPdf } from '../../utils/receipt-generator';
@@ -8,7 +11,15 @@ import { prismaRead, prisma } from '../../lib/prisma';
 import { paymentsService } from './payments.service';
 import { addressPoisoningDetector } from '../security/address-poisoning.service';
 import { CursorError, cursorSchema, limitSchema } from '../../utils/pagination';
-import { AuthenticationError, AuthorizationError, NotFoundError, ValidationError, zodValidationError } from '../../lib/errors';
+import {
+  AppError,
+  AuthenticationError,
+  AuthorizationError,
+  NotFoundError,
+  ValidationError,
+  zodValidationError,
+} from '../../lib/errors';
+import { signReceiptToken, verifyReceiptToken } from './receipt-token.service';
 
 const getPaymentsSchema = z
   .object({
@@ -55,6 +66,61 @@ const estimateFeeBodySchema = z.object({
   /** Base64-encoded XDR TransactionEnvelope of the Soroban transaction to simulate */
   xdrEnvelope: z.string().min(1, 'xdrEnvelope is required'),
 });
+
+/** Public-safe projection of a payment for a shared receipt link. */
+export interface PublicReceipt {
+  txHash: string;
+  amount: string;
+  asset: string;
+  assetIssuer: string | null;
+  memo: string | null;
+  timestamp: string;
+  sender: string;
+  stellarExpertUrl: string;
+}
+
+interface PublicReceiptSource {
+  txHash: string;
+  fromAddress: string;
+  amount: { toString(): string } | string | number;
+  asset: string;
+  assetIssuer: string | null;
+  memo: string | null;
+  receivedAt: Date | string;
+}
+
+const EXPLORER_NETWORK =
+  stellarNetwork.networkPassphrase === Networks.PUBLIC ? 'public' : 'testnet';
+
+/** Truncates a sender address so a shared receipt never exposes the full account. */
+export function truncateReceiptAddress(address: string, prefixLength = 6, suffixLength = 6): string {
+  if (address.length <= prefixLength + suffixLength + 3) return address;
+  return `${address.slice(0, prefixLength)}...${address.slice(-suffixLength)}`;
+}
+
+export function buildStellarExpertTxUrl(txHash: string): string {
+  return `https://stellar.expert/explorer/${EXPLORER_NETWORK}/tx/${encodeURIComponent(txHash)}`;
+}
+
+/**
+ * Maps a payment row to the strictly sanitized fields a public receipt is
+ * allowed to disclose. Deliberately excludes workspace/user/wallet metadata,
+ * the full sender address, and internal database identifiers.
+ */
+export function toPublicReceipt(payment: PublicReceiptSource): PublicReceipt {
+  const receivedAt =
+    payment.receivedAt instanceof Date ? payment.receivedAt : new Date(payment.receivedAt);
+  return {
+    txHash: payment.txHash,
+    amount: payment.amount.toString(),
+    asset: payment.asset,
+    assetIssuer: payment.assetIssuer ?? null,
+    memo: payment.memo ?? null,
+    timestamp: receivedAt.toISOString(),
+    sender: truncateReceiptAddress(payment.fromAddress),
+    stellarExpertUrl: buildStellarExpertTxUrl(payment.txHash),
+  };
+}
 
 export class PaymentsController {
   async getPayments(request: FastifyRequest, reply: FastifyReply) {
@@ -220,6 +286,95 @@ export class PaymentsController {
       .header('Content-Disposition', `attachment; filename="receipt-${payment.txHash.slice(0, 12)}.pdf"`)
       .header('X-Receipt-Verification-Hash', verificationHash)
       .send(buffer);
+  }
+
+  /**
+   * POST /payments/:id/receipt-link
+   *
+   * Mints a stateless HMAC-signed public receipt link scoped to one payment.
+   * Only the payment's owner may issue a link for it.
+   */
+  async createReceiptLink(request: FastifyRequest, reply: FastifyReply) {
+    if (!request.user) {
+      throw new AuthenticationError('User not authenticated');
+    }
+
+    const { id } = request.params as { id?: string };
+    if (!id || !id.trim()) {
+      throw new ValidationError('Missing payment id parameter');
+    }
+
+    const payment = await prisma.payment.findFirst({
+      where: { id: id.trim() },
+      include: {
+        wallet: {
+          select: { userId: true },
+        },
+      },
+    });
+
+    if (!payment) {
+      throw new NotFoundError('Payment not found');
+    }
+
+    if (payment.wallet.userId !== request.user.id) {
+      throw new AuthorizationError('Unauthorized access to payment receipt');
+    }
+
+    const { token, expiresAt } = signReceiptToken(payment.id);
+    const appUrl = env.APP_URL.replace(/\/+$/, '');
+
+    return reply.send({
+      success: true,
+      token,
+      receiptUrl: `${appUrl}/receipts/${token}`,
+      expiresAt: expiresAt.toISOString(),
+    });
+  }
+
+  /**
+   * GET /payments/public-receipt/:token
+   *
+   * Unauthenticated by design: the signed token is the credential and scopes
+   * access to exactly one payment. Returns only sanitized receipt fields.
+   */
+  async getPublicReceipt(request: FastifyRequest, reply: FastifyReply) {
+    const { token } = request.params as { token?: string };
+    const verification = verifyReceiptToken(token);
+
+    if (!verification.valid) {
+      if (verification.reason === 'expired') {
+        throw new AppError(410, 'RECEIPT_TOKEN_EXPIRED', 'Receipt link has expired');
+      }
+      throw new ValidationError(
+        'Invalid receipt token',
+        undefined,
+        'INVALID_RECEIPT_TOKEN',
+      );
+    }
+
+    const payment = await prismaRead.payment.findFirst({
+      where: { id: verification.paymentId },
+      select: {
+        id: true,
+        txHash: true,
+        fromAddress: true,
+        amount: true,
+        asset: true,
+        assetIssuer: true,
+        memo: true,
+        receivedAt: true,
+      },
+    });
+
+    if (!payment) {
+      throw new NotFoundError('Receipt not found');
+    }
+
+    return reply.send({
+      success: true,
+      receipt: toPublicReceipt(payment),
+    });
   }
 }
 

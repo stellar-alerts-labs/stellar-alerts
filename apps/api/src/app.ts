@@ -119,6 +119,10 @@ export const buildApp = async () => {
     },
     logger: loggerOptions,
     requestIdLogLabel: "requestId",
+    // Signed public receipt tokens (#1078) can exceed Fastify's 100-char
+    // default route-parameter limit for long ids; raise the ceiling while
+    // staying below typical HTTP request-line limits.
+    routerOptions: { maxParamLength: 1024 },
     pluginTimeout: 30000,
     requestIdHeader: "x-request-id",
     genReqId: (req) => {

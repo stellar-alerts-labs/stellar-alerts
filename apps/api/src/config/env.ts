@@ -6,6 +6,7 @@ import { z } from "zod";
  */
 export const SECRET_ENV_KEYS: readonly string[] = [
   "JWT_SECRET",
+  "RECEIPT_TOKEN_SECRET",
   "DATABASE_URL",
   "READ_REPLICA_URL",
   "REDIS_URL",
@@ -38,6 +39,9 @@ const envSchema = z.object({
   READ_REPLICA_URL: z.string().url().optional(),
   TELEGRAM_BOT_TOKEN: z.string().min(1),
   JWT_SECRET: z.string().min(1),
+  // Dedicated HMAC key for public payment receipt links (#1078). Optional;
+  // falls back to JWT_SECRET (domain-separated) when unset.
+  RECEIPT_TOKEN_SECRET: z.string().min(32).optional(),
   OPSGENIE_API_KEY: z.string().min(1).optional(),
   PAGERDUTY_ROUTING_KEY: z.string().min(1).optional(),
   // Signs Slack slash-command requests (see modules/slack). Optional so the
@@ -461,6 +465,7 @@ const parseEnv = (): Env => {
       (process.env.NODE_ENV === "test" || process.env.VITEST
         ? "dummy-jwt-secret-key-12345"
         : undefined),
+    RECEIPT_TOKEN_SECRET: process.env.RECEIPT_TOKEN_SECRET || undefined,
     SLACK_SIGNING_SECRET:
       process.env.SLACK_SIGNING_SECRET ||
       (process.env.NODE_ENV === "test" || process.env.VITEST

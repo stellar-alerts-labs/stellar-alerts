@@ -60,6 +60,7 @@ export const ENV_EXAMPLES = Object.freeze([
       'PUSH_PROTOCOL_API_URL',
       'RATE_LIMIT_MAX',
       'READ_REPLICA_URL',
+      'RECEIPT_TOKEN_SECRET',
       'REDIS_HOST',
       'REDIS_PORT',
       'REDIS_REGION',
