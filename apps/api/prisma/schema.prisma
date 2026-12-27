@@ -61,6 +61,7 @@ model Wallet {
   simulations            TransactionSimulation[]
   workspaceMemberships   WorkspaceMember[]
   gdprExportJobs         GdprExportJob[]
+  apiKeys                ApiKey[]
 }
 
 model Wallet {
@@ -1134,9 +1135,44 @@ model Workspace {
   corridorSettlements CorridorSettlement[]
   corridorAlertRules  CorridorSpreadAlertRule[]
   corridorAlerts      CorridorSpreadAlert[]
+  apiKeys             ApiKey[]
 
   @@index([slug])
   @@index([dataResidencyRegion])
+}
+
+// ── Workspace-Scoped API Keys (#1085) ────────────────────────────────────────
+//
+// Each row represents a developer API key scoped to one workspace and owned by
+// one user. Only the SHA-256 hash of the raw key is persisted; the plaintext
+// is returned exactly once at creation. The `prefix` column stores the first
+// 16 characters of the raw key (e.g. "sa_live_8f92c3d4") for masked display
+// in the console without ever storing enough material to reconstruct the key.
+//
+// `scopes` is a bitmask of ScopeMatrix bits (see api-key-rbac.ts).
+// A key is considered active when both `revokedAt` and `expiresAt` are null
+// (or `expiresAt` is in the future). Authentication (`verifyApiKey`) updates
+// `lastUsedAt` atomically via a fire-and-forget update so dashboards can show
+// "last used" without blocking the request.
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  keyHash     String    @unique
+  prefix      String    // first 16 chars of raw key e.g. "sa_live_8f92c3d4"
+  scopes      Int       @default(0) // bitmask from ScopeMatrix
+  expiresAt   DateTime?
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([userId, createdAt])
+  @@index([keyHash])
 }
 
 model WorkspaceMember {
